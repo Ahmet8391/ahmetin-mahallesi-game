@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17202a">
+<title>Ahmet'in Mahallesi</title>
+<style>
+:root{color-scheme:dark;--panel:rgba(17,27,38,.9);--line:rgba(255,255,255,.15);--gold:#ffd982;--text:#f7f3e9}*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#17202a;color:var(--text);font-family:Arial,sans-serif}#game{display:block;width:100vw;height:100vh;background:#82a96e;touch-action:none}#hud{position:fixed;z-index:2;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;justify-content:space-between;gap:10px;pointer-events:none}.pill{padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 8px 24px #0004;backdrop-filter:blur(10px);font-size:13px;font-weight:700}#hint{position:fixed;z-index:2;bottom:calc(116px + env(safe-area-inset-bottom));left:50%;width:max-content;max-width:min(90vw,520px);transform:translateX(-50%);padding:11px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 8px 24px #0004;backdrop-filter:blur(10px);text-align:center;font-size:14px;line-height:1.4}#hint b{color:var(--gold)}#controls{position:fixed;z-index:3;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));left:max(14px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:end;pointer-events:none}.pad,.actions{display:grid;gap:8px;pointer-events:auto}.pad{grid-template-columns:repeat(3,50px);grid-template-rows:repeat(2,46px)}.actions{grid-template-columns:repeat(2,minmax(84px,auto))}button{min-height:44px;padding:12px 13px;border:1px solid #ffffff20;border-radius:14px;background:linear-gradient(180deg,#293d50,#182532);color:white;font:inherit;font-size:12px;font-weight:800;letter-spacing:.03em;box-shadow:0 4px 0 #090f15,0 8px 18px #0003;cursor:pointer;touch-action:manipulation;transition:transform .12s ease,filter .12s ease,box-shadow .12s ease}button:hover{filter:brightness(1.16)}button:active{transform:translateY(3px);box-shadow:0 1px 0 #090f15,0 4px 10px #0003}button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.pad button{padding:0;font-size:20px}.empty{visibility:hidden}#dialog{display:none;position:fixed;z-index:5;top:50%;left:50%;width:min(360px,calc(100vw - 32px));transform:translate(-50%,-50%);padding:20px;border:1px solid #ffd98299;border-radius:20px;background:rgba(20,33,45,.97);box-shadow:0 24px 80px #0009}#dialog h2{margin:0 0 10px;color:var(--gold);font-size:21px}#dialog p{margin:0 0 14px;color:#e1e8ed;line-height:1.55}#dialog button{margin:4px 4px 4px 0}#close{background:linear-gradient(180deg,#596775,#394754)}@media(min-width:800px){#controls{right:auto;left:50%;width:min(900px,calc(100vw - 32px));transform:translateX(-50%)}}@media(max-width:480px){.pill{padding:9px 10px;font-size:11px}#hint{font-size:13px}.pad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,43px)}.actions{grid-template-columns:repeat(2,minmax(76px,auto));gap:6px}.actions button{padding:10px 8px;font-size:10px}}@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Ahmet'in Mahallesi oyun alanı"></canvas>
+<div id="hud"><div class="pill">🏙️ AHMET'İN MAHALLESİ</div><div class="pill" id="status">Ahmet • Yürüyor</div></div>
+<div id="hint">Yön tuşlarıyla gez. Bakkala yaklaşınca <b>ETKİLEŞİM</b> tuşuna bas.</div>
+<div id="controls"><div class="pad" aria-label="Hareket kontrolleri"><button class="empty" tabindex="-1" aria-hidden="true"></button><button data-move="up" aria-label="Yukarı">▲</button><button class="empty" tabindex="-1" aria-hidden="true"></button><button data-move="left" aria-label="Sola">◀</button><button data-move="down" aria-label="Aşağı">▼</button><button data-move="right" aria-label="Sağa">▶</button></div><div class="actions"><button id="interact">ETKİLEŞİM</button><button id="bike">MOTORA BİN</button></div></div>
+<section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgtitle"><h2 id="dlgtitle">Bakkal Emre Abi</h2><p id="dlgtext"></p><div id="dlgbuttons"></div><button id="close">KAPAT</button></section>
+<script>
+(() => {
+  const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+  const statusEl=document.getElementById('status'),hintEl=document.getElementById('hint');
+  const dialogEl=document.getElementById('dialog'),dialogTitle=document.getElementById('dlgtitle');
+  const dialogText=document.getElementById('dlgtext'),dialogButtons=document.getElementById('dlgbuttons');
+  const bikeButton=document.getElementById('bike'),world={w:1500,h:1100};
+  const player={x:735,y:730,bike:false};
+  const crew=[{name:'Yusuf',x:620,y:670},{name:'Yasin Baba',x:660,y:680},{name:'Emre',x:700,y:670}];
+  const rivals=[{name:'Kaan',x:1010,y:560},{name:'Mert',x:1050,y:570},{name:'Tuna',x:1080,y:550}];
+  const buildings=[
+    {x:120,y:100,w:260,h:190,color:'#d9b78d',name:'Apartman'},
+    {x:470,y:90,w:260,h:200,color:'#b9c5cc',name:'Apartman'},
+    {x:900,y:90,w:330,h:210,color:'#d4a5a5',name:'Apartman'},
+    {x:100,y:430,w:260,h:220,color:'#c6b58f',name:'Apartman'},
+    {x:450,y:390,w:250,h:200,color:'#d7d1bd',name:'Ahmet’in Apartmanı'},
+    {x:1130,y:410,w:260,h:210,color:'#c2b1d5',name:'Apartman'},
+    {x:120,y:800,w:300,h:180,color:'#b5c7b5',name:'Apartman'},
+    {x:1100,y:800,w:260,h:190,color:'#d0bd9a',name:'Apartman'}
+  ];
+  const shop={x:790,y:340,w:180,h:125},keys=Object.create(null);
+  let viewW=innerWidth,viewH=innerHeight,lastHint='';
+  function resize(){const ratio=window.devicePixelRatio||1;viewW=innerWidth;viewH=innerHeight;canvas.width=Math.round(viewW*ratio);canvas.height=Math.round(viewH*ratio);ctx.setTransform(ratio,0,0,ratio,0,0)}
+  window.addEventListener('resize',resize);resize();
+  function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+  function closeToShop(){return distance(player,{x:shop.x+shop.w/2,y:shop.y+shop.h/2})<125}
+  function closeTo(list,radius){return list.some(person=>distance(player,person)<radius)}
+  function setHint(text){if(text!==lastHint){hintEl.innerHTML=text;lastHint=text}}
+  function drawPerson(x,y,name,color,hero=false){
+    ctx.fillStyle='#252b31';ctx.fillRect(x-10,y+10,20,22);ctx.fillStyle=color;ctx.fillRect(x-12,y-5,24,20);
+    ctx.fillStyle='#e7b58d';ctx.beginPath();ctx.arc(x,y-15,11,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#35251e';ctx.fillRect(x-10,y-25,20,7);ctx.fillStyle='#fff';ctx.font='12px Arial';ctx.textAlign='center';ctx.fillText(name,x,y+48);
+    if(hero){ctx.strokeStyle='#ffdf79';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y-8,18,0,Math.PI*2);ctx.stroke()}
+  }
+  function drawBike(x,y){
+    ctx.strokeStyle='#171d22';ctx.lineWidth=4;ctx.beginPath();ctx.arc(x-17,y+8,12,0,Math.PI*2);ctx.arc(x+19,y+8,12,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-17,y+8);ctx.lineTo(x-4,y-8);ctx.lineTo(x+8,y+8);ctx.lineTo(x-17,y+8);ctx.moveTo(x-4,y-8);ctx.lineTo(x+19,y+8);ctx.moveTo(x-4,y-8);ctx.lineTo(x+8,y-10);ctx.stroke();
+    ctx.fillStyle='#d43b32';ctx.fillRect(x-7,y-15,23,6)
+  }
+  function drawBuilding(b){
+    ctx.fillStyle='#333';ctx.fillRect(b.x+7,b.y+8,b.w,b.h);ctx.fillStyle=b.color;ctx.fillRect(b.x,b.y,b.w,b.h);
+    for(let x=b.x+22;x<b.x+b.w-15;x+=48)for(let y=b.y+30;y<b.y+b.h-25;y+=48){ctx.fillStyle='#526d7b';ctx.fillRect(x,y,24,27)}
+    ctx.fillStyle='#fff';ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.fillText(b.name,b.x+b.w/2,b.y+b.h+20)
+  }
+  function drawShop(){
+    ctx.fillStyle='#e5c17d';ctx.fillRect(shop.x,shop.y,shop.w,shop.h);ctx.fillStyle='#b73d32';ctx.fillRect(shop.x,shop.y,shop.w,34);
+    ctx.fillStyle='#fff';ctx.font='bold 19px Arial';ctx.textAlign='center';ctx.fillText('BAKKAL EMRE ABİ',shop.x+shop.w/2,shop.y+23);
+    ctx.fillStyle='#263c49';ctx.fillRect(shop.x+65,shop.y+54,50,71);ctx.fillStyle='#fff';ctx.font='13px Arial';ctx.fillText('GİRİŞ',shop.x+90,shop.y+48)
+  }
+  function draw(){
+    ctx.clearRect(0,0,viewW,viewH);
+    const camX=Math.max(0,Math.min(world.w-viewW,player.x-viewW/2)),camY=Math.max(0,Math.min(world.h-viewH,player.y-viewH/2));
+    ctx.save();ctx.translate(-camX,-camY);ctx.fillStyle='#82a96e';ctx.fillRect(0,0,world.w,world.h);
+    ctx.fillStyle='#565b60';ctx.fillRect(0,300,world.w,120);ctx.fillRect(0,700,world.w,115);ctx.fillRect(390,0,100,world.h);ctx.fillRect(980,0,100,world.h);
+    ctx.strokeStyle='#e8d78b';ctx.setLineDash([22,20]);ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,360);ctx.lineTo(world.w,360);ctx.moveTo(0,758);ctx.lineTo(world.w,758);ctx.moveTo(440,0);ctx.lineTo(440,world.h);ctx.moveTo(1030,0);ctx.lineTo(1030,world.h);ctx.stroke();ctx.setLineDash([]);
+    buildings.forEach(drawBuilding);drawShop();crew.forEach((p,i)=>drawPerson(p.x,p.y,p.name,['#4977a5','#587b54','#a66b49'][i]));rivals.forEach(p=>drawPerson(p.x,p.y,p.name,'#34343d'));
+    if(player.bike)drawBike(player.x,player.y);else drawPerson(player.x,player.y,'Ahmet','#2769a5',true);
+    ctx.restore();requestAnimationFrame(draw)
+  }
+  function openDialog(title,text,buttons=[]){
+    dialogTitle.textContent=title;dialogText.textContent=text;dialogButtons.replaceChildren();
+    buttons.forEach(([label,action])=>{const b=document.createElement('button');b.textContent=label;b.addEventListener('click',action);dialogButtons.appendChild(b)});
+    dialogEl.style.display='block';document.getElementById('close').focus()
+  }
+  function closeDialog(){dialogEl.style.display='none';document.getElementById('interact').focus()}
+  document.getElementById('close').addEventListener('click',closeDialog);
+  document.getElementById('interact').addEventListener('click',()=>{
+    if(closeToShop())openDialog('Bakkal Emre Abi','Emre Abi: Hoş geldin Ahmet! Ne yapıyorsun, nasıl gidiyor?',[
+      ['İyidir abi, senden?',()=>openDialog('Bakkal Emre Abi','Emre Abi: İyidir kardeşim, mahalle sakin bugün. Çocuklara da selam söyle!')],
+      ['Bir şey almayacağım, sohbet edelim.',()=>openDialog('Bakkal Emre Abi','Emre Abi: Olur tabii. Yusuflarla yine apartmanın önünde misiniz?')]
+    ]);
+    else if(closeTo(crew,100))openDialog('Ahmet’in Ekibi','Yusuf: Naber Ahmet? Yasin Baba: Mahalle turu atalım mı? Emre: Motor hazır!',[['Mahalle turu atalım',()=>{player.bike=true;updateBikeButton();closeDialog()}]]);
+    else if(closeTo(rivals,130))openDialog('Mahallede Gerginlik','Karşı ekip laf atıyor. Ekibin sakin kalıp mahalleden uzaklaşmayı öneriyor. Bu oyunda kavga yok; istersen motorla tur atıp meydan okuyabilirsin.',[['Tamam, uzaklaşalım',closeDialog]]);
+    else openDialog('Mahalle','Biraz daha yaklaşınca kişilerle konuşabilir veya bakkala girebilirsin.')
+  });
+  function updateBikeButton(){bikeButton.textContent=player.bike?'MOTORDAN İN':'MOTORA BİN';statusEl.textContent=player.bike?'Ahmet • Motor sürüyor':'Ahmet • Yürüyor'}
+  bikeButton.addEventListener('click',()=>{player.bike=!player.bike;updateBikeButton()});
+  window.addEventListener('keydown',e=>{
+    const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))e.preventDefault();keys[key]=true;
+    if(key==='e'&&dialogEl.style.display!=='block')document.getElementById('interact').click();
+    if(key==='escape'&&dialogEl.style.display==='block')closeDialog()
+  });
+  window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+  window.addEventListener('blur',()=>Object.keys(keys).forEach(key=>{keys[key]=false}));
+  const directionKeys={up:'arrowup',down:'arrowdown',left:'arrowleft',right:'arrowright'};
+  document.querySelectorAll('[data-move]').forEach(button=>{
+    const key=directionKeys[button.dataset.move];
+    button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);keys[key]=true});
+    ['pointerup','pointercancel','lostpointercapture'].forEach(type=>button.addEventListener(type,()=>{keys[key]=false}))
+  });
+  function collides(x,y){
+    const radius=13;
+    return buildings.some(b=>{const nx=Math.max(b.x,Math.min(x,b.x+b.w)),ny=Math.max(b.y,Math.min(y,b.y+b.h));return Math.hypot(x-nx,y-ny)<radius})
+  }
+  function update(){
+    if(dialogEl.style.display!=='block'){
+      let dx=0,dy=0;if(keys.arrowup||keys.w)dy--;if(keys.arrowdown||keys.s)dy++;if(keys.arrowleft||keys.a)dx--;if(keys.arrowright||keys.d)dx++;
+      const len=Math.hypot(dx,dy)||1,speed=player.bike?4.1:2.5;
+      const nx=Math.max(25,Math.min(world.w-25,player.x+dx/len*speed)),ny=Math.max(25,Math.min(world.h-25,player.y+dy/len*speed));
+      if(!collides(nx,player.y))player.x=nx;if(!collides(player.x,ny))player.y=ny
+    }
+    if(closeToShop())setHint('Bakkalın önündesin. <b>E</b> veya <b>ETKİLEŞİM</b> ile konuş.');
+    else if(closeTo(crew,100))setHint('Ekibin yanında. <b>E</b> veya <b>ETKİLEŞİM</b> ile sohbet et.');
+    else if(closeTo(rivals,130))setHint('Karşı ekip burada. Sakin kal ve mahalle turuna devam et.');
+    else setHint('WASD / yön tuşlarıyla gez. Bakkala, ekibine veya karşı ekibe yaklaş.');
+    requestAnimationFrame(update)
+  }
+  updateBikeButton();draw();update()
+})();
+</script>
+</body>
+</html>
